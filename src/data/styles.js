@@ -1,41 +1,37 @@
+import gondThumbnail from "../public/gond.jpg";
+import jaipurThumbnail from "../public/jaipur.jpg";
+import nirmalThumbnail from "../public/nirmal.jpg";
+import warliThumbnail from "../public/warli.jpg";
+
 const styles = [
-  { id: "aipan", name: "Aipan", region: "Uttarakhand", medium: "Folk" },
-  { id: "bengal_school", name: "Bengal school", region: "West Bengal", medium: "Miniature" },
-  { id: "bhil", name: "Bhil", region: "MP / Rajasthan / Gujarat", medium: "Folk" },
-  { id: "bikaner", name: "Bikaner", region: "Rajasthan", medium: "Miniature" },
-  { id: "bundi", name: "Bundi", region: "Rajasthan", medium: "Miniature" },
-  { id: "cheriyal", name: "Cheriyal", region: "Telangana", medium: "Scroll/Textile" },
-  { id: "gond", name: "Gond", region: "Madhya Pradesh", medium: "Folk" },
-  { id: "jaipur", name: "Jaipur", region: "Rajasthan", medium: "Miniature" },
-  { id: "kalamkari", name: "Kalamkari", region: "Andhra Pradesh", medium: "Scroll/Textile" },
-  { id: "kalighat", name: "Kalighat", region: "West Bengal", medium: "Folk" },
-  { id: "kangra", name: "Kangra", region: "Himachal Pradesh", medium: "Miniature" },
-  { id: "kerala_mural", name: "Kerala mural", region: "Kerala", medium: "Wall/Mural" },
-  { id: "kishangarh", name: "Kishangarh", region: "Rajasthan", medium: "Miniature" },
-  { id: "kota", name: "Kota", region: "Rajasthan", medium: "Miniature" },
-  { id: "madhubani", name: "Madhubani", region: "Bihar", medium: "Folk" },
-  { id: "mandana", name: "Mandana", region: "Rajasthan", medium: "Wall/Mural" },
-  { id: "manjusha", name: "Manjusha", region: "Bihar", medium: "Folk" },
-  { id: "mewar", name: "Mewar", region: "Rajasthan", medium: "Miniature" },
-  { id: "mughal_miniature", name: "Mughal miniature", region: "Pan-India", medium: "Miniature" },
-  { id: "mysore", name: "Mysore", region: "Karnataka", medium: "Miniature" },
-  { id: "nirmal", name: "Nirmal", region: "Telangana", medium: "Folk" },
-  { id: "pahari", name: "Pahari", region: "Himachal / Jammu", medium: "Miniature" },
-  { id: "patna_kalam", name: "Patna kalam", region: "Bihar", medium: "Miniature" },
-  { id: "pattachitra", name: "Pattachitra", region: "Odisha / West Bengal", medium: "Scroll/Textile" },
-  { id: "phad", name: "Phad", region: "Rajasthan", medium: "Scroll/Textile" },
-  { id: "pichwai", name: "Pichwai", region: "Rajasthan", medium: "Scroll/Textile" },
-  { id: "pithora", name: "Pithora", region: "Gujarat / Rajasthan / MP", medium: "Wall/Mural" },
-  { id: "rajput", name: "Rajput", region: "Rajasthan", medium: "Miniature" },
-  { id: "rogan", name: "Rogan", region: "Gujarat", medium: "Scroll/Textile" },
-  { id: "saura", name: "Saura", region: "Odisha", medium: "Wall/Mural" },
-  { id: "sohrai", name: "Sohrai", region: "Jharkhand", medium: "Wall/Mural" },
-  { id: "tanjore", name: "Tanjore", region: "Tamil Nadu", medium: "Miniature" },
-  { id: "thangka", name: "Thangka", region: "Sikkim / Ladakh / Arunachal", medium: "Scroll/Textile" },
-  { id: "warli", name: "Warli", region: "Maharashtra", medium: "Wall/Mural" },
-].map((style) => ({
-  ...style,
-  thumbnail: `/styles/${style.id}.jpg`,
-}));
+  {
+    id: "gond",
+    name: "Gond",
+    region: "Madhya Pradesh",
+    medium: "Folk",
+    thumbnail: gondThumbnail,
+  },
+  {
+    id: "jaipur",
+    name: "Jaipur",
+    region: "Rajasthan",
+    medium: "Miniature",
+    thumbnail: jaipurThumbnail,
+  },
+  {
+    id: "nirmal",
+    name: "Nirmal",
+    region: "Telangana",
+    medium: "Folk",
+    thumbnail: nirmalThumbnail,
+  },
+  {
+    id: "warli",
+    name: "Warli",
+    region: "Maharashtra",
+    medium: "Wall/Mural",
+    thumbnail: warliThumbnail,
+  },
+];
 
 export default styles;

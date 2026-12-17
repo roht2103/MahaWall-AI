@@ -7,13 +7,19 @@ import GenerateBar from "./components/GenerateBar.jsx";
 import BeforeAfterSlider from "./components/BeforeAfterSlider.jsx";
 import ResultActions from "./components/ResultActions.jsx";
 import ErrorNotice from "./components/ErrorNotice.jsx";
-import styles from "./data/styles.js";
+import localStyles from "./data/styles.js";
 import useObjectUrl from "./hooks/useObjectUrl.js";
-import { generateWallArt } from "./services/api.js";
+import { generateWallArt, getStyles } from "./services/api.js";
 import resizeImage from "./utils/resizeImage.js";
 
-function getStyleName(styleId) {
+function getStyleName(styleId, styles) {
   return styles.find((style) => style.id === styleId)?.name ?? "your chosen style";
+}
+
+function revokeBlobUrls(urls) {
+  for (const url of new Set(urls)) {
+    if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+  }
 }
 
 async function createPngDownload(imageUrl) {
@@ -52,26 +58,73 @@ export default function App() {
   const [photoError, setPhotoError] = useState("");
   const [isPreparingPhoto, setIsPreparingPhoto] = useState(false);
   const [selectedStyle, setSelectedStyle] = useState("");
+  const [styleOptions, setStyleOptions] = useState([]);
+  const [stylesLoading, setStylesLoading] = useState(true);
+  const [stylesError, setStylesError] = useState("");
+  const [subject, setSubject] = useState("");
+  const [seed, setSeed] = useState("");
+  const [scope, setScope] = useState("main");
+  const [mode, setMode] = useState("mural");
+  const [opacity, setOpacity] = useState(0.95);
   const [generationStatus, setGenerationStatus] = useState("idle");
   const [generationError, setGenerationError] = useState("");
+  const [artUrl, setArtUrl] = useState("");
   const [resultUrl, setResultUrl] = useState("");
+  const [wallPreviewUrl, setWallPreviewUrl] = useState("");
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [downloadError, setDownloadError] = useState("");
   const [isDownloading, setIsDownloading] = useState(false);
   const generationController = useRef(null);
   const photoPreparationId = useRef(0);
+  const generationStartedAt = useRef(0);
   const photoUrl = useObjectUrl(photoFile);
 
-  useEffect(
-    () => () => {
-      if (resultUrl.startsWith("blob:")) URL.revokeObjectURL(resultUrl);
-    },
-    [resultUrl],
-  );
+  async function loadStyles(signal) {
+    setStylesLoading(true);
+    setStylesError("");
+    try {
+      const availableStyles = await getStyles({ signal });
+      const localStylesById = new Map(localStyles.map((style) => [style.id, style]));
+      setStyleOptions(
+        availableStyles.map((style) => ({
+          ...localStylesById.get(style.id),
+          ...style,
+          thumbnail: localStylesById.get(style.id)?.thumbnail,
+        })),
+      );
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        setStylesError(error.message || "The available art styles could not be loaded.");
+      }
+    } finally {
+      if (!signal?.aborted) setStylesLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadStyles(controller.signal);
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => () => revokeBlobUrls([artUrl, resultUrl, wallPreviewUrl]), [
+    artUrl,
+    resultUrl,
+    wallPreviewUrl,
+  ]);
 
   useEffect(
     () => () => generationController.current?.abort(),
     [],
   );
+
+  useEffect(() => {
+    if (generationStatus !== "loading") return undefined;
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((Date.now() - generationStartedAt.current) / 1000);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [generationStatus]);
 
   async function handlePhotoSelected(file, error) {
     setPhotoError(error);
@@ -101,8 +154,19 @@ export default function App() {
     setIsPreparingPhoto(false);
   }
 
-  async function handleGenerate() {
-    if (!uploadFile || !selectedStyle || isPreparingPhoto) return;
+  async function handleGenerate(seedOverride) {
+    if (!uploadFile || !selectedStyle || isPreparingPhoto || stylesLoading) return;
+    const requestedSeed =
+      typeof seedOverride === "number" ? seedOverride : seed.trim() ? Number(seed) : undefined;
+    if (
+      requestedSeed !== undefined &&
+      (!Number.isInteger(requestedSeed) || requestedSeed < 0 || requestedSeed > 2147483647)
+    ) {
+      setGenerationError("Seed must be a whole number between 0 and 2147483647.");
+      setGenerationStatus("error");
+      setStep(3);
+      return;
+    }
 
     generationController.current?.abort();
     const controller = new AbortController();
@@ -110,20 +174,32 @@ export default function App() {
     setStep(3);
     setGenerationStatus("loading");
     setGenerationError("");
+    setArtUrl("");
     setResultUrl("");
+    setWallPreviewUrl("");
     setDownloadError("");
+    setElapsedSeconds(0);
+    generationStartedAt.current = Date.now();
 
     try {
       const result = await generateWallArt({
         imageFile: uploadFile,
         styleId: selectedStyle,
+        subject,
+        seed: requestedSeed,
+        scope,
+        mode,
+        opacity,
         signal: controller.signal,
       });
       if (controller.signal.aborted) {
-        if (result.imageUrl.startsWith("blob:")) URL.revokeObjectURL(result.imageUrl);
+        revokeBlobUrls([result.artUrl, result.resultUrl, result.wallPreviewUrl]);
         return;
       }
-      setResultUrl(result.imageUrl);
+      setArtUrl(result.artUrl);
+      setResultUrl(result.resultUrl);
+      setWallPreviewUrl(result.wallPreviewUrl);
+      if (result.seed !== undefined) setSeed(String(result.seed));
       setGenerationStatus("success");
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -142,7 +218,9 @@ export default function App() {
   }
 
   function tryAnotherStyle() {
+    setArtUrl("");
     setResultUrl("");
+    setWallPreviewUrl("");
     setGenerationStatus("idle");
     setGenerationError("");
     setStep(2);
@@ -157,7 +235,14 @@ export default function App() {
     setPhotoError("");
     setIsPreparingPhoto(false);
     setSelectedStyle("");
+    setSubject("");
+    setSeed("");
+    setScope("main");
+    setMode("mural");
+    setOpacity(0.95);
+    setArtUrl("");
     setResultUrl("");
+    setWallPreviewUrl("");
     setGenerationError("");
     setGenerationStatus("idle");
     setDownloadError("");
@@ -185,7 +270,15 @@ export default function App() {
     }
   }
 
-  const selectedStyleName = getStyleName(selectedStyle);
+  function handleRegenerate() {
+    const nextSeed = seed.trim()
+      ? (Number(seed) + 1) % 2147483648
+      : Math.floor(Math.random() * 2147483648);
+    setSeed(String(nextSeed));
+    handleGenerate(nextSeed);
+  }
+
+  const selectedStyleName = getStyleName(selectedStyle, styleOptions);
 
   return (
     <div className="min-h-[100dvh] bg-paper text-ink">
@@ -227,10 +320,108 @@ export default function App() {
               <ArrowLeft size={16} aria-hidden="true" />
               Change photo
             </button>
-            <StyleGrid selectedStyle={selectedStyle} onSelect={setSelectedStyle} />
+            <StyleGrid
+              styles={styleOptions}
+              selectedStyle={selectedStyle}
+              onSelect={setSelectedStyle}
+            />
+            {stylesLoading && (
+              <p className="mt-4 text-sm text-stone-600" role="status">
+                Loading styles…
+              </p>
+            )}
+            {stylesError && (
+              <div className="mt-4 max-w-md">
+                <ErrorNotice>{stylesError}</ErrorNotice>
+                <button
+                  type="button"
+                  onClick={() => loadStyles()}
+                  className="mt-2 min-h-10 border border-stone-300 px-4 text-sm hover:border-ink"
+                >
+                  Retry loading styles
+                </button>
+              </div>
+            )}
+            <div className="mt-7 grid max-w-3xl gap-4 border border-stone-200 p-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium uppercase tracking-[0.1em] text-stone-500">
+                  Subject (optional)
+                </span>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={subject}
+                  onChange={(event) => setSubject(event.target.value)}
+                  placeholder="e.g. peacocks and flowering trees"
+                  className="min-h-11 w-full border border-stone-300 bg-paper px-3 text-sm"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium uppercase tracking-[0.1em] text-stone-500">
+                  Seed (optional)
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  max="2147483647"
+                  step="1"
+                  value={seed}
+                  onChange={(event) => setSeed(event.target.value)}
+                  placeholder="Random"
+                  className="min-h-11 w-full border border-stone-300 bg-paper px-3 text-sm"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium uppercase tracking-[0.1em] text-stone-500">
+                  Wall scope
+                </span>
+                <select
+                  value={scope}
+                  onChange={(event) => setScope(event.target.value)}
+                  className="min-h-11 w-full border border-stone-300 bg-paper px-3 text-sm"
+                >
+                  <option value="main">Main wall</option>
+                  <option value="all">All visible walls</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium uppercase tracking-[0.1em] text-stone-500">
+                  Application mode
+                </span>
+                <select
+                  value={mode}
+                  onChange={(event) => setMode(event.target.value)}
+                  className="min-h-11 w-full border border-stone-300 bg-paper px-3 text-sm"
+                >
+                  <option value="mural">Mural</option>
+                  <option value="pattern">Repeating pattern</option>
+                </select>
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="mb-1 flex justify-between text-xs font-medium uppercase tracking-[0.1em] text-stone-500">
+                  <span>Opacity</span>
+                  <span>{Math.round(opacity * 100)}%</span>
+                </span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={opacity}
+                  onChange={(event) => setOpacity(Number(event.target.value))}
+                  className="w-full accent-terracotta"
+                />
+              </label>
+            </div>
             <GenerateBar
               styleName={selectedStyle ? selectedStyleName : ""}
-              disabled={!uploadFile || !selectedStyle || isPreparingPhoto}
+              disabled={
+                !uploadFile ||
+                !selectedStyle ||
+                isPreparingPhoto ||
+                stylesLoading ||
+                Boolean(stylesError)
+              }
               onGenerate={handleGenerate}
             />
           </>
@@ -260,7 +451,7 @@ export default function App() {
                   <div className="soft-pulse absolute inset-0 bg-stone-200/70" />
                 </div>
                 <p className="mt-4 text-sm text-stone-700">
-                  Applying {selectedStyleName} art to your wall…
+                  Applying {selectedStyleName} art to your wall… {elapsedSeconds.toFixed(1)}s
                 </p>
                 <button
                   type="button"
@@ -287,7 +478,7 @@ export default function App() {
               </div>
             )}
 
-            {generationStatus === "success" && resultUrl && (
+            {generationStatus === "success" && resultUrl && artUrl && wallPreviewUrl && (
               <>
                 <div className="mt-7">
                   <BeforeAfterSlider
@@ -296,8 +487,35 @@ export default function App() {
                     styleName={selectedStyleName}
                   />
                 </div>
+                <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                  {[
+                    { label: "Original", url: photoUrl, alt: "Original room photo" },
+                    { label: "Generated art", url: artUrl, alt: `${selectedStyleName} generated art` },
+                    { label: "Painted wall", url: resultUrl, alt: "Art applied to the room wall" },
+                  ].map((item) => (
+                    <figure key={item.label}>
+                      <img
+                        src={item.url}
+                        alt={item.alt}
+                        className="aspect-[4/3] w-full border border-stone-200 bg-stone-100 object-contain"
+                      />
+                      <figcaption className="mt-2 text-sm font-medium">{item.label}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+                <figure className="mt-6 max-w-2xl">
+                  <img
+                    src={wallPreviewUrl}
+                    alt="Green overlay shows the wall area selected for painting"
+                    className="w-full border border-stone-200"
+                  />
+                  <figcaption className="mt-2 text-sm text-stone-600">
+                    Green overlay: the detected wall area that will be painted.
+                  </figcaption>
+                </figure>
                 <ResultActions
                   onDownload={handleDownload}
+                  onRegenerate={handleRegenerate}
                   onTryAnotherStyle={tryAnotherStyle}
                   onStartOver={startOver}
                   downloadError={downloadError}

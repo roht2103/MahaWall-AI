@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import styles from "../data/styles.js";
 import StyleCard from "./StyleCard.jsx";
 
-const filters = ["All", "Wall/Mural", "Miniature", "Folk", "Scroll/Textile"];
-
-export default function StyleGrid({ selectedStyle, onSelect }) {
+export default function StyleGrid({ styles, selectedStyle, onSelect }) {
   const [query, setQuery] = useState("");
   const [medium, setMedium] = useState("All");
+  const filters = useMemo(
+    () => ["All", ...new Set(styles.map((style) => style.medium).filter(Boolean))],
+    [styles],
+  );
   const filteredStyles = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return styles.filter((style) => {
@@ -43,6 +44,24 @@ export default function StyleGrid({ selectedStyle, onSelect }) {
           Explore traditional painting styles from across India.
         </p>
       </div>
+
+      <label className="mb-5 block max-w-md">
+        <span className="mb-1 block text-xs font-medium uppercase tracking-[0.1em] text-stone-500">
+          Art style
+        </span>
+        <select
+          value={selectedStyle}
+          onChange={(event) => onSelect(event.target.value)}
+          className="min-h-11 w-full border border-stone-300 bg-paper px-3 text-sm"
+        >
+          <option value="">Choose a style</option>
+          {styles.map((style) => (
+            <option key={style.id} value={style.id}>
+              {style.name} · {style.region}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <label className="relative block max-w-md">
         <span className="sr-only">Search styles or regions</span>

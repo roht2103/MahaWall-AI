@@ -1,6 +1,6 @@
-const API_PATH = "/generate";
-const IMAGE_FIELD = "image";
-const STYLE_FIELD = "style";
+import localStyles from "../data/styles.js";
+
+const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
 function isMockMode() {
   return import.meta.env.VITE_USE_MOCK === "true";
@@ -26,31 +26,84 @@ function waitForMock(signal) {
   });
 }
 
-export async function generateWallArt({ imageFile, styleId, signal }) {
+async function errorMessage(response) {
+  const body = await response.json().catch(() => null);
+  return body?.detail || `The image service returned an error (${response.status}).`;
+}
+
+export async function getStyles({ signal } = {}) {
+  if (isMockMode()) {
+    return localStyles.map(({ id, name, region }) => ({ id, name, region }));
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_URL}/styles`, { signal });
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error(`Could not reach the image service at ${API_URL}. Check that the backend is running.`);
+  }
+  if (!response.ok) throw new Error(await errorMessage(response));
+
+  const styles = await response.json();
+  if (!Array.isArray(styles) || styles.some((style) => !style.id || !style.name)) {
+    throw new Error("The image service returned an unexpected styles list.");
+  }
+  return styles;
+}
+
+export async function generateWallArt({
+  imageFile,
+  styleId,
+  subject,
+  seed,
+  scope,
+  mode,
+  opacity,
+  signal,
+}) {
   if (isMockMode()) {
     await waitForMock(signal);
-    return { imageUrl: URL.createObjectURL(imageFile) };
+    const imageUrl = URL.createObjectURL(imageFile);
+    return { artUrl: imageUrl, resultUrl: imageUrl, wallPreviewUrl: imageUrl, seed: seed ?? 0 };
   }
-
-  const apiUrl = import.meta.env.VITE_API_URL;
-  if (!apiUrl) throw new Error("Set VITE_API_URL to connect to the image service.");
 
   const formData = new FormData();
-  formData.append(IMAGE_FIELD, imageFile);
-  formData.append(STYLE_FIELD, styleId);
+  formData.append("image", imageFile);
+  formData.append("style", styleId);
+  if (subject?.trim()) formData.append("subject", subject.trim());
+  if (seed !== undefined) formData.append("seed", String(seed));
+  formData.append("scope", scope);
+  formData.append("mode", mode);
+  formData.append("opacity", String(opacity));
 
-  const response = await fetch(`${apiUrl.replace(/\/$/, "")}${API_PATH}`, {
-    method: "POST",
-    body: formData,
-    signal,
-  });
-  if (!response.ok) {
-    throw new Error(`The image service returned an error (${response.status}).`);
+  let response;
+  try {
+    response = await fetch(`${API_URL}/paint-wall`, {
+      method: "POST",
+      body: formData,
+      signal,
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error(
+      `Could not reach the image service at ${API_URL}. Check that the backend is running.`,
+    );
   }
+  if (!response.ok) throw new Error(await errorMessage(response));
 
   const result = await response.json();
-  if (typeof result.imageUrl !== "string" || !result.imageUrl) {
-    throw new Error("The image service returned an unexpected response.");
+  if (
+    typeof result.art !== "string" ||
+    typeof result.result !== "string" ||
+    typeof result.wall_preview !== "string"
+  ) {
+    throw new Error("The image service returned an unexpected wall-painting response.");
   }
-  return { imageUrl: result.imageUrl };
+  return {
+    artUrl: result.art,
+    resultUrl: result.result,
+    wallPreviewUrl: result.wall_preview,
+    seed: result.seed,
+  };
 }

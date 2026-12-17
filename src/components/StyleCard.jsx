@@ -19,7 +19,7 @@ export default function StyleCard({ style, selected, tabStop, index, onSelect, o
       }`}
     >
       <span className="relative block aspect-[4/5] overflow-hidden bg-stone-100">
-        {hasThumbnail ? (
+        {hasThumbnail && style.thumbnail ? (
           <img
             src={style.thumbnail}
             alt={`${style.name} art from ${style.region}`}
